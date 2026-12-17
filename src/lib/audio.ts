@@ -1,7 +1,7 @@
 /**
  * All sounds are synthesized with the Web Audio API — no audio files, nothing copyrighted.
  * To use real assets instead, replace the bodies of `playDoor`, `playTick` and `startAmbient`
- * with an <audio> / AudioBufferSourceNode that plays files from /public/audio/.
+ * (and `playStep`) with an <audio> / AudioBufferSourceNode that plays files from /public/audio/.
  * Audio is OFF by default and only starts after a user gesture.
  */
 import { useStore } from '../store/useStore'
@@ -114,6 +114,31 @@ export function playDoor() {
   o.connect(og).connect(master)
   o.start(t)
   o.stop(t + 0.25)
+}
+
+let stepBuf: AudioBuffer | null = null
+/** A soft footstep on a concrete floor; `strength` 0..1 follows the walking speed. */
+export function playStep(strength = 1) {
+  if (!enabled()) return
+  const c = ensureCtx()
+  if (!c || !master) return
+  void c.resume()
+  stepBuf ??= noiseBuffer(c, 0.25, false)
+  const t = c.currentTime
+  const src = c.createBufferSource()
+  src.buffer = stepBuf
+  src.playbackRate.value = 0.85 + Math.random() * 0.3
+  const bp = c.createBiquadFilter()
+  bp.type = 'bandpass'
+  bp.frequency.value = 900 + Math.random() * 400
+  bp.Q.value = 0.9
+  const g = c.createGain()
+  g.gain.setValueAtTime(0.0001, t)
+  g.gain.exponentialRampToValueAtTime(0.05 * strength, t + 0.008)
+  g.gain.exponentialRampToValueAtTime(0.0001, t + 0.16)
+  src.connect(bp).connect(g).connect(master)
+  src.start(t)
+  src.stop(t + 0.2)
 }
 
 /** Keep the ambient loop in sync with the audio toggle. */

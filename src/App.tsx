@@ -101,7 +101,7 @@ export default function App() {
           tabIndex={inGallery ? 0 : -1}
           role="application"
           aria-roledescription="3D gallery"
-          aria-label="Gallery wall. In Normal mode use the arrow keys or A and D to move, Tab to step through works, Enter to open."
+          aria-label="Gallery wall. Scroll or swipe to walk to the next work, drag to look around. In Normal mode hold the arrow keys or A and D to walk, Tab to step through works, Enter to open."
           className="absolute inset-0 touch-none outline-none focus-visible:shadow-[inset_0_0_0_2px_var(--accent)]"
           style={{ visibility: show3d ? 'visible' : 'hidden' }}
         >

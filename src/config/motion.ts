@@ -8,7 +8,6 @@ export const MOTION = {
   closeWork: 0.95,
   ui: 0.45, // panels, overlays
   door: 2.6,
-  snapDelay: 350, // ms of no input before soft-snapping to the nearest frame
 }
 
 /** Scale applied to all durations when prefers-reduced-motion is on. */

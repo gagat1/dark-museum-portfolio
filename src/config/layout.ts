@@ -25,7 +25,6 @@ export const LAYOUT = {
   cameraDistance: 7.2, // distance from the wall on the rail
   lookHeight: 2.05,
   fov: 52,
-  railOverscroll: 1.4, // rubber-band distance past the ends
   parallaxMaxDeg: 4,
 
   // Lobby (placed far behind the gallery camera so fog hides it)

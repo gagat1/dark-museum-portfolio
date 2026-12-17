@@ -1,5 +1,5 @@
 import { useStore } from '../store/useStore'
-import { rail, glideToIndex } from '../lib/rail'
+import { rail, walkStep } from '../lib/rail'
 import { IconChevronLeft, IconChevronRight } from './Icons'
 
 /** Clickable / hold-to-move arrows at the screen edges; fade after the first interaction. */
@@ -27,7 +27,7 @@ export function EdgeHints() {
         onKeyDown={(e) => {
           if (e.key === 'Enter' || e.key === ' ') {
             e.preventDefault()
-            glideToIndex(Math.max(0, Math.min(n - 1, focused + dir)))
+            walkStep(dir)
           }
         }}
         className={`absolute top-1/2 z-10 flex h-14 w-14 -translate-y-1/2 items-center justify-center rounded-full border border-white/20 bg-bg/40 text-fg backdrop-blur-sm transition-opacity duration-500 hover:opacity-100 disabled:pointer-events-none disabled:opacity-0 ${

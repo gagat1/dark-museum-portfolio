@@ -27,20 +27,25 @@ Deep links look like `#/web-design/kinetic-type`.
 ## Flow
 
 Loading (real progress: fonts + images) → **Lobby** → `Enter` (door opens, light spills, camera dollies
-through) → **Gallery**. The control mode defaults to `EASY` (wheel / drag / touch); switch to `NORMAL`
+through) → **Gallery**. The control mode defaults to `EASY` (wheel / swipe / drag-to-look); switch to `NORMAL`
 (+ keyboard) in the HUD at any time — the choice is saved in localStorage.
 
 | Input | Easy | Normal |
 | --- | --- | --- |
-| Mouse wheel / trackpad / horizontal drag / touch swipe | ✓ | ✓ |
-| ← → / A D (hold) | — | ✓ |
+| Mouse wheel / trackpad gesture / touch swipe: walk to the previous / next work | ✓ | ✓ |
+| Mouse drag: look around (springs back to the wall) | ✓ | ✓ |
+| ← → / A D (hold to keep walking) | — | ✓ |
 | Tab / Shift+Tab (gallery focused) steps through works, Enter opens | — | ✓ |
 | Click / tap a frame (or its plaque) to open | ✓ | ✓ |
 | In detail: ← → previous / next, Esc / X / Back button closes, tap outside closes | ✓ | ✓ |
 
-Input stopping for 350 ms soft-snaps the camera to the nearest frame. The rail has a rubber band at both
-ends. Programmatic moves (minimap, directory, next/prev) use GSAP `power3.inOut`. Any user input
-interrupts them cleanly.
+The wall does not scroll: you **walk**. Each wheel gesture or swipe is one step to the neighbouring work,
+with a walking-pace motion profile (accelerate, cruise, brake on the frame), head bob, side sway, a slight
+head roll, the head turning toward the walking direction, and footsteps when audio is on. Chained steps
+(scrolling again, or holding an arrow / edge button) blend into one continuous walk. Long trips (minimap,
+directory, zone jumps) are timed glides, interruptible by any walk input. Gait values live in `GAIT`
+(`src/scene/CameraRig.tsx`) and walking speed in `WALK` (`src/lib/rail.ts`). Reduced motion turns off the
+bob, sway and head turn.
 
 ## Editing content
 
@@ -155,7 +160,7 @@ src/
   config/   layout.ts, theme.ts, quality.ts, motion.ts
   data/     portfolio.ts (content), types.ts
   store/    useStore.ts (zustand: phase, mode, view, quality, audio, active work…)
-  lib/      rail.ts (camera rail), rig.ts (camera state machine), sequence.ts (door/entry),
+  lib/      rail.ts (walking navigation), rig.ts (camera state machine), sequence.ts (door/entry),
             layout.ts (wall layout), textures.ts (LOD), images.ts (preload), audio.ts, actions.ts,
             interaction.ts, canvasText.ts, detect.ts, viewport.ts
   scene/    Experience, Lobby, Door, Gallery, WorkWall, Frame, FramerDevice, ZoneSign, SpotCone,

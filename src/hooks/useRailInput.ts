@@ -1,7 +1,6 @@
 import { useEffect, type RefObject } from 'react'
-import { LAYOUT } from '../config/layout'
 import { useStore } from '../store/useStore'
-import { nudge, rail, glideToIndex } from '../lib/rail'
+import { rail, freeLook, walkStep, glideToIndex } from '../lib/rail'
 import { pointerState } from '../lib/interaction'
 import { closeWork, openWork, stepWork } from '../lib/actions'
 
@@ -10,54 +9,97 @@ const canNavigate = () => {
   return s.phase === 'gallery' && !s.activeWorkId && !s.directoryOpen && s.view === '3d'
 }
 
-/** meters of rail travel per screen pixel, so dragging feels 1:1 with the wall */
-function metersPerPixel(el: HTMLElement) {
-  const w = el.clientWidth || window.innerWidth
-  const h = el.clientHeight || window.innerHeight
-  const visibleH = 2 * LAYOUT.cameraDistance * Math.tan((LAYOUT.fov * Math.PI) / 360)
-  return (visibleH * (w / h)) / w
-}
+const DEG = Math.PI / 180
+/** free-look limits */
+const MAX_YAW = 35 * DEG
+const MAX_PITCH = 9 * DEG
+/** wheel distance (px) that counts as one step */
+const WHEEL_STEP = 40
+/** quiet time (ms) that ends a wheel / trackpad gesture (covers trackpad inertia) */
+const WHEEL_GESTURE_END = 220
+/** horizontal swipe distance (px) that counts as one step on touch screens */
+const SWIPE_STEP = 45
 
 /**
- * Wheel / trackpad / drag / touch-swipe (both modes) and keyboard (Normal mode) input for the
- * camera rail. Attaches to the canvas wrapper element.
+ * Walking input, attached to the canvas wrapper element:
+ *  - wheel / trackpad: one gesture = one step to the previous / next exhibit
+ *  - touch swipe: one step per swipe
+ *  - mouse drag: look around (springs back to the wall a moment after release)
+ * Keyboard (Normal mode): hold arrows / A D to keep walking, Tab steps, Enter opens.
  */
 export function useRailInput(ref: RefObject<HTMLElement>) {
   useEffect(() => {
     const el = ref.current
     if (!el) return
 
+    // ── wheel: one step per gesture ───────────────────────────────────────
+    let wheelAcc = 0
+    let wheelLocked = false
+    let wheelTimer = 0
+    let lastWheel = 0
     const onWheel = (e: WheelEvent) => {
       if (!canNavigate()) return
       e.preventDefault()
+      const now = performance.now()
+      if (now - lastWheel > 900) wheelAcc = 0 // forget tiny leftovers from an old gesture
+      lastWheel = now
+      window.clearTimeout(wheelTimer)
+      wheelTimer = window.setTimeout(() => (wheelLocked = false), WHEEL_GESTURE_END)
+      if (wheelLocked) return
       const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? window.innerHeight : 1
       const d = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY
-      nudge(Math.max(-120, Math.min(120, d * unit)) * 0.0065)
+      wheelAcc += d * unit
+      if (Math.abs(wheelAcc) >= WHEEL_STEP) {
+        walkStep(wheelAcc > 0 ? 1 : -1)
+        wheelAcc = 0
+        wheelLocked = true
+      }
     }
 
+    // ── pointer: drag to look (mouse/pen), swipe to step (touch) ──────────
     let lastX = 0
+    let lastY = 0
+    let isTouch = false
+    let swiped = false
     const onDown = (e: PointerEvent) => {
       pointerState.downX = lastX = e.clientX
-      pointerState.downY = e.clientY
+      pointerState.downY = lastY = e.clientY
       pointerState.moved = false
       pointerState.isDown = true
+      isTouch = e.pointerType === 'touch'
+      swiped = false
     }
     const onMove = (e: PointerEvent) => {
       if (!pointerState.isDown) return
       const dx = e.clientX - lastX
+      const dy = e.clientY - lastY
       lastX = e.clientX
-      const total = Math.hypot(e.clientX - pointerState.downX, e.clientY - pointerState.downY)
-      if (total > 6) pointerState.moved = true
-      if (pointerState.moved && canNavigate()) {
-        rail.dragging = true
-        nudge(-dx * metersPerPixel(el) * 1.1)
+      lastY = e.clientY
+      const tx = e.clientX - pointerState.downX
+      const ty = e.clientY - pointerState.downY
+      if (Math.hypot(tx, ty) > 6) pointerState.moved = true
+      if (!pointerState.moved || !canNavigate()) return
+      if (isTouch) {
+        if (!swiped && Math.abs(tx) > SWIPE_STEP && Math.abs(tx) > Math.abs(ty) * 1.2) {
+          swiped = true
+          walkStep(tx < 0 ? 1 : -1)
+        }
+        return
       }
+      // look around, grab-style like a 360° tour: drag right to look left.
+      // A full-width drag turns the head ~70°, independent of the window size.
+      const k = (70 * DEG) / Math.max(600, el.clientWidth)
+      freeLook.dragging = true
+      freeLook.targetYaw = Math.max(-MAX_YAW, Math.min(MAX_YAW, freeLook.targetYaw + dx * k))
+      freeLook.targetPitch = Math.max(-MAX_PITCH, Math.min(MAX_PITCH, freeLook.targetPitch + dy * k))
+      freeLook.lastInput = performance.now()
+      useStore.getState().markInteracted()
     }
     const onUp = () => {
       pointerState.isDown = false
-      if (rail.dragging) {
-        rail.dragging = false
-        rail.lastInput = performance.now()
+      if (freeLook.dragging) {
+        freeLook.dragging = false
+        freeLook.lastInput = performance.now()
       }
     }
 
@@ -67,6 +109,7 @@ export function useRailInput(ref: RefObject<HTMLElement>) {
     window.addEventListener('pointerup', onUp)
     window.addEventListener('pointercancel', onUp)
     return () => {
+      window.clearTimeout(wheelTimer)
       el.removeEventListener('wheel', onWheel)
       el.removeEventListener('pointerdown', onDown)
       window.removeEventListener('pointermove', onMove)
@@ -126,7 +169,7 @@ export function useRailInput(ref: RefObject<HTMLElement>) {
         const next = s.focusedIndex + (e.shiftKey ? -1 : 1)
         if (next >= 0 && next < n) {
           e.preventDefault()
-          glideToIndex(next, 0.9)
+          glideToIndex(next)
           s.markInteracted()
         }
       }

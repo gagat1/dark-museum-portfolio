@@ -1,10 +1,14 @@
 /**
- * Camera-on-rails navigation state. Mutable module state (not React state) so it can be read
- * every frame without re-renders. Input handlers call `nudge`, programmatic moves call `glideTo`,
- * and CameraRig calls `updateRail` once per frame.
+ * Walking navigation along the gallery wall. Mutable module state (not React state) so it can be
+ * read every frame without re-renders.
+ *
+ * The visitor does not scroll the wall: every input (wheel, swipe, arrow keys, edge buttons) asks
+ * to *walk* to the previous / next exhibit. `updateRail` moves `rail.x` with a walking-pace
+ * motion profile (accelerate, cruise, decelerate), so chained steps blend into one continuous
+ * walk instead of stopping at every frame. Long programmatic trips (directory, minimap, zone
+ * jumps) use `glideTo`, a timed GSAP move. CameraRig reads `rail.vel` for head bob and heading.
  */
 import gsap from 'gsap'
-import { LAYOUT } from '../config/layout'
 import { MOTION, REDUCED_SCALE } from '../config/motion'
 import { nearestFrameIndex } from './layout'
 import { useStore } from '../store/useStore'
@@ -12,18 +16,39 @@ import { useStore } from '../store/useStore'
 export const rail = {
   x: 0,
   target: 0,
+  /** signed walking speed, m/s (measured from rail.x, so it also covers glides) */
+  vel: 0,
   min: 0,
   max: 0,
-  lastInput: 0,
-  /** -1 / 0 / 1 from held keys or edge-hint buttons */
+  /** frame index the visitor is walking to */
+  stepIndex: 0,
+  /** -1 / 0 / 1 from held keys or edge buttons: keep walking in that direction */
   holdDir: 0,
-  dragging: false,
   /** true while a GSAP glide owns the rail */
   gliding: false,
-  snapped: true,
+}
+
+/** Free look (drag to look around), in radians. CameraRig eases `yaw/pitch` toward the targets. */
+export const freeLook = {
+  yaw: 0,
+  pitch: 0,
+  targetYaw: 0,
+  targetPitch: 0,
+  /** performance.now() of the last drag; the view drifts back to the wall a moment after it */
+  lastInput: 0,
+  dragging: false,
+}
+
+export const WALK = {
+  speed: 3.1, // cruise speed, m/s
+  accel: 4.2, // m/s²
+  /** start the next step this far before arriving while a direction is held (seamless walk) */
+  chainDistance: 1.4,
 }
 
 let glideTween: gsap.core.Tween | null = null
+let walkV = 0
+let lastX = 0
 
 export function durationScale() {
   return useStore.getState().reducedMotion ? REDUCED_SCALE : 1
@@ -36,8 +61,11 @@ export function setRailBounds(min: number, max: number) {
 
 export function jumpRail(x: number) {
   killGlide()
-  rail.x = rail.target = x
-  rail.snapped = true
+  rail.x = rail.target = lastX = x
+  walkV = 0
+  rail.vel = 0
+  const layout = useStore.getState().layout
+  if (layout) rail.stepIndex = nearestFrameIndex(layout, x)
 }
 
 export function killGlide() {
@@ -46,38 +74,40 @@ export function killGlide() {
   rail.gliding = false
 }
 
-/** User input: moves the rail target with rubber-band resistance past the ends. */
-export function nudge(delta: number) {
+/** Walk one exhibit forward (+1) or back (-1). Repeated calls chain into a continuous walk. */
+export function walkStep(dir: 1 | -1) {
+  const layout = useStore.getState().layout
+  if (!layout) return false
   if (rail.gliding) {
     killGlide()
-    rail.target = rail.x
+    rail.stepIndex = nearestFrameIndex(layout, rail.x)
+    walkV = rail.vel
   }
-  const over = LAYOUT.railOverscroll
-  let t = rail.target
-  const outside = t < rail.min ? rail.min - t : t > rail.max ? t - rail.max : 0
-  const pushingOut = (t <= rail.min && delta < 0) || (t >= rail.max && delta > 0)
-  if (pushingOut) delta *= Math.max(0, 1 - outside / over) * 0.5
-  t += delta
-  rail.target = Math.min(rail.max + over, Math.max(rail.min - over, t))
-  rail.lastInput = performance.now()
-  rail.snapped = false
+  const next = Math.max(0, Math.min(layout.frames.length - 1, rail.stepIndex + dir))
+  if (next === rail.stepIndex) return false
+  rail.stepIndex = next
+  rail.target = layout.frames[next].x
   useStore.getState().markInteracted()
+  return true
 }
 
-/** Programmatic glide (zone jump, directory, minimap). Interruptible by any user input. */
+/** Programmatic trip (zone jump, directory, minimap). Interruptible by any walk input. */
 export function glideTo(x: number, duration?: number) {
   killGlide()
   const target = Math.min(rail.max, Math.max(rail.min, x))
   const dist = Math.abs(target - rail.x)
-  const base = duration ?? (dist > 12 ? MOTION.zoneJump : MOTION.camera)
+  // walking pace for short trips, a brisker glide for long ones
+  const base = duration ?? Math.min(MOTION.zoneJump * 1.6, Math.max(MOTION.camera, dist / 5.5))
+  const layout = useStore.getState().layout
+  if (layout) rail.stepIndex = nearestFrameIndex(layout, target)
   rail.gliding = true
-  rail.snapped = true
   rail.target = target
+  walkV = 0
   const proxy = { x: rail.x }
   glideTween = gsap.to(proxy, {
     x: target,
     duration: dist < 0.01 ? 0.01 : base * durationScale(),
-    ease: MOTION.ease,
+    ease: 'sine.inOut',
     onUpdate: () => {
       rail.x = proxy.x
     },
@@ -94,25 +124,33 @@ export function glideToIndex(index: number, duration?: number) {
   if (f) glideTo(f.x, duration)
 }
 
-const KEY_SPEED = 4.2 // m/s while a key / edge hint is held
-
 /** Called once per frame by CameraRig. dt in seconds. */
 export function updateRail(dt: number) {
   const layout = useStore.getState().layout
-  if (!layout) return
-  if (rail.holdDir !== 0) {
-    nudge(rail.holdDir * KEY_SPEED * dt)
-  }
+  if (!layout || dt <= 0) return
+
   if (!rail.gliding) {
-    const idle = performance.now() - rail.lastInput
-    if (!rail.snapped && !rail.dragging && rail.holdDir === 0 && idle > MOTION.snapDelay) {
-      const i = nearestFrameIndex(layout, rail.target)
-      rail.target = layout.frames[i].x
-      rail.snapped = true
+    // keep walking while a direction is held
+    if (rail.holdDir !== 0 && Math.abs(rail.target - rail.x) < WALK.chainDistance) {
+      walkStep(rail.holdDir as 1 | -1)
     }
-    // critically-damped-ish follow (frame-rate independent)
-    const k = 1 - Math.exp(-dt * 5.5)
-    rail.x += (rail.target - rail.x) * k
+    // trapezoidal walking profile: accelerate to cruise speed, brake to stop exactly on target
+    const reduced = useStore.getState().reducedMotion
+    const accel = WALK.accel * (reduced ? 3 : 1)
+    const speed = WALK.speed * (reduced ? 2 : 1)
+    const d = rail.target - rail.x
+    const want = Math.sign(d) * Math.min(speed, Math.sqrt(2 * accel * Math.abs(d)))
+    const dv = want - walkV
+    walkV += Math.sign(dv) * Math.min(Math.abs(dv), accel * 1.6 * dt)
+    let nx = rail.x + walkV * dt
+    if ((d > 0 && nx > rail.target) || (d < 0 && nx < rail.target) || (Math.abs(d) < 0.002 && Math.abs(walkV) < 0.05)) {
+      nx = rail.target
+      walkV = 0
+    }
+    rail.x = nx
   }
+
+  rail.vel = (rail.x - lastX) / dt
+  lastX = rail.x
   useStore.getState().setFocusedIndex(nearestFrameIndex(layout, rail.x))
 }

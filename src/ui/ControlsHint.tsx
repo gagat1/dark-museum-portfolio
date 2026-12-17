@@ -6,10 +6,10 @@ export function ControlsHint() {
   const mode = useStore((s) => s.mode)
   const touch = typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches
   const text = touch
-    ? 'Swipe to move  ·  Tap a frame to open'
+    ? 'Swipe to walk  ·  Tap a frame to open'
     : mode === 'normal'
-      ? '← → / A D to move  ·  Enter to open  ·  Scroll works too'
-      : 'Scroll to move  ·  Click a frame to open'
+      ? '← → / A D to walk  ·  Drag to look around  ·  Enter to open'
+      : 'Scroll to walk  ·  Drag to look around  ·  Click a frame to open'
   return (
     <div
       aria-hidden={interacted}
