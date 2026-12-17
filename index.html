@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="color-scheme" content="dark" />
+    <meta name="theme-color" content="#000000" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <!-- %PROFILE_NAME% is replaced at runtime too (document.title). Edit SEO copy here. -->
+    <title>Alex Morgan — Portfolio · A Virtual Exhibition</title>
+    <meta name="description" content="Alex Morgan — product designer & creative developer. Walk through a dark virtual museum of case studies, web design, mobile design and Framer development work." />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="Alex Morgan — Portfolio · A Virtual Exhibition" />
+    <meta property="og:description" content="A dark, cinematic 3D museum of design and development work." />
+    <meta property="og:image" content="/og-image.png" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Alex Morgan — Portfolio · A Virtual Exhibition" />
+    <meta name="twitter:description" content="A dark, cinematic 3D museum of design and development work." />
+    <meta name="twitter:image" content="/og-image.png" />
+    <style>
+      /* Prevent any flash of white before CSS loads */
+      html, body { background: #000; color: #fff; margin: 0; }
+    </style>
+  </head>
+  <body>
+    <div id="root">
+      <!-- Static boot loader: paints instantly, replaced by React's LoadingScreen (same look). -->
+      <div style="position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:#000">
+        <div style="width:min(360px,70vw);font:11px/1 ui-monospace,monospace;letter-spacing:.14em;text-transform:uppercase;color:rgba(255,255,255,.62)">
+          <div style="display:flex;justify-content:space-between;margin-bottom:12px"><span>Preparing exhibition</span><span style="color:#fff">000%</span></div>
+          <div style="height:1px;background:rgba(255,255,255,.15)"></div>
+        </div>
+      </div>
+    </div>
+    <noscript>
+      <p style="font-family: monospace; padding: 2rem">This portfolio needs JavaScript for the 3D exhibition.</p>
+    </noscript>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
