@@ -17,8 +17,10 @@ import { Hud } from './ui/Hud'
 import { LoadingScreen } from './ui/LoadingScreen'
 import { LobbyUI } from './ui/LobbyUI'
 import { Minimap } from './ui/Minimap'
-import { ModeSelect } from './ui/ModeSelect'
 import { SeoContent } from './ui/SeoContent'
+import { DebugPanel } from './ui/DebugPanel'
+
+const DEBUG = new URLSearchParams(location.search).has('debug')
 
 // Code-split: heavy / rarely needed UI
 const DetailPanel = lazy(() => import('./ui/DetailPanel'))
@@ -45,8 +47,9 @@ export default function App() {
     document.title = `${portfolio.profile.name} — Portfolio · A Virtual Exhibition`
     const s = useStore.getState()
     s.setWebgl(device.webgl)
-    s.setQuality(device.tier)
     const params = new URLSearchParams(location.search)
+    // an explicit ?quality= override is locked (no automatic downgrade)
+    s.setQuality(device.tier, params.has('quality'))
     const forced = params.get('view')
     if (!device.webgl || forced === 'list' || (device.veryLow && forced !== '3d')) s.setView('list')
 
@@ -66,7 +69,10 @@ export default function App() {
       s.setLayout(computeLayout(portfolio))
       s.setLoadProgress(1)
       await sleep(450)
-      s.setPhase('select')
+      // Straight into the lobby (or, for a deep link, straight to the work in the gallery).
+      // The control mode defaults to Easy and can be switched any time in the HUD.
+      if (s.pendingWorkId && s.view === '3d') void arriveInGallery(false)
+      else s.setPhase('lobby')
       await sleep(800)
       setLoaderMounted(false)
     })()
@@ -82,12 +88,6 @@ export default function App() {
       useStore.getState().setPendingWork(null)
     }
   }, [view, pendingWorkId, phase])
-
-  const onModeChosen = () => {
-    const s = useStore.getState()
-    if (s.pendingWorkId) void arriveInGallery(false)
-    else s.setPhase('lobby')
-  }
 
   const show3d = view === '3d' && webgl
   const inGallery = phase === 'gallery' && show3d
@@ -110,7 +110,6 @@ export default function App() {
         </div>
       )}
 
-      {show3d && phase === 'select' && <ModeSelect onChosen={onModeChosen} />}
       {show3d && (phase === 'lobby' || phase === 'opening') && <LobbyUI />}
       {inGallery && (
         <>
@@ -141,6 +140,7 @@ export default function App() {
       <div id="curtain" className="pointer-events-none absolute inset-0 z-50 bg-black opacity-0" aria-hidden />
       {show3d && <Cursor />}
       {show3d && <SeoContent />}
+      {DEBUG && <DebugPanel />}
     </main>
   )
 }

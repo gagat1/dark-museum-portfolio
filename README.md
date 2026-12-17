@@ -19,15 +19,16 @@ npm run format       # Prettier
 npm run placeholders # regenerate placeholder images (WebP, varied aspect ratios)
 ```
 
-Useful URL flags for testing: `?quality=low|medium|high` forces a quality tier. `?view=list` opens the 2D
-view. `?view=3d` forces 3D even on a detected software renderer.
+Useful URL flags for testing: `?quality=low|medium|high` forces (and locks) a quality tier. `?view=list`
+opens the 2D view. `?view=3d` forces 3D even on a detected software renderer. `?debug` shows a panel with
+the GPU/renderer, quality tier, FPS and any rendering fallbacks — useful if the 3D scene stays black.
 Deep links look like `#/web-design/kinetic-type`.
 
 ## Flow
 
-Loading (real progress: fonts + images) → **Welcome / mode select** (`EASY` = wheel/drag/touch,
-`NORMAL` = + keyboard, saved in localStorage) → **Lobby** → `Enter` (door opens, light spills, camera
-dollies through) → **Gallery**.
+Loading (real progress: fonts + images) → **Lobby** → `Enter` (door opens, light spills, camera dollies
+through) → **Gallery**. The control mode defaults to `EASY` (wheel / drag / touch); switch to `NORMAL`
+(+ keyboard) in the HUD at any time — the choice is saved in localStorage.
 
 | Input | Easy | Normal |
 | --- | --- | --- |
@@ -99,6 +100,10 @@ Everything lives in **`src/data/portfolio.ts`** (types in `src/data/types.ts`). 
   renderer string. Mobile DPR is always capped at 1.5.
 - **Adaptive downgrade**: drei's `PerformanceMonitor` lowers the tier if FPS drops.
 - **No WebGL** (or a very weak software renderer): the site opens in the 2D list view automatically.
+- **Rendering safety net** (`src/scene/RenderGuard.tsx`): if a shader fails to compile, the WebGL context is
+  lost, post-processing throws, or the GPU can't render to float targets, the scene drops to the `low`
+  tier (no post-processing, no reflector) instead of showing a black screen. The render loop is also
+  restarted whenever it is paused/resumed.
 
 ### Performance notes
 
@@ -106,7 +111,6 @@ Everything lives in **`src/data/portfolio.ts`** (types in `src/data/types.ts`). 
   Performance 61, Accessibility 100, Best Practices 100, SEO 100, CLS 0. Most of the remaining blocking
   time is three.js parsing and shader compilation on a software rasterizer; expect better on a real GPU.
 - A static loader is inlined in `index.html`, so the first paint doesn't wait for the JS bundle.
-- Behind the loading and Welcome screens the canvas renders on demand (once, to compile shaders), not every frame.
 - Only Latin font subsets are bundled. To add Cyrillic, Greek or Vietnamese, import more `@fontsource` subsets in `src/main.tsx`.
 
 - No real-time shadows or spotlights:
@@ -155,8 +159,8 @@ src/
             layout.ts (wall layout), textures.ts (LOD), images.ts (preload), audio.ts, actions.ts,
             interaction.ts, canvasText.ts, detect.ts, viewport.ts
   scene/    Experience, Lobby, Door, Gallery, WorkWall, Frame, FramerDevice, ZoneSign, SpotCone,
-            Dust, Floor, CameraRig, Effects, bake.ts
-  ui/       ModeSelect, LoadingScreen, LobbyUI, Hud, Minimap, Directory, DetailPanel, CornerFrame,
+            Dust, Floor, CameraRig, Effects, RenderGuard, bake.ts
+  ui/       LoadingScreen, LobbyUI, DebugPanel, Hud, Minimap, Directory, DetailPanel, CornerFrame,
             EdgeHints, ControlsHint, Fallback2D, Cursor, SeoContent, Icons
   hooks/    useRailInput, useHashRoute, useFocusTrap
 scripts/    make-placeholders.mjs
@@ -169,15 +173,15 @@ models later.
 ## Assumptions
 
 - **Reference images**: only the gallery-wall and detail-panel concept images were provided (they're in
-  `reference/`). The mode-select screen, lobby and HUD follow the written art direction.
+  `reference/`). The lobby and HUD follow the written art direction.
+- **No Welcome screen**: removed on request; the site goes straight from loading to the lobby.
 - **Styling**: Tailwind CSS v3 is used for the overlay. Theme colors are CSS variables, and `color-mix()`
   keeps opacity modifiers working.
 - **Text in 3D**: plaque and sign text is drawn to canvas textures with the self-hosted web fonts. This
   avoids an SDF text worker and any font fetch from a CDN.
 - **Images and layout**: cover images are preloaded up front, because their aspect ratios drive the layout.
   GPU upload is still lazy and LOD-based.
-- **Deep links**: a deep link skips the lobby. The visitor still picks a mode, then lands directly in front
-  of the work with its panel open.
+- **Deep links**: a deep link skips the lobby and lands directly in front of the work with its panel open.
 - **Live preview**: a browser can't detect when a site refuses to be embedded, because the iframe still
   fires `load` with an error page. So an "Open in new tab" bar is always shown under the preview. The
   iframe is kept out of the Tab order so keyboard focus (and Esc) can't get stuck inside it.

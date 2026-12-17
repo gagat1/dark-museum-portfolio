@@ -6,6 +6,7 @@ import { CornerFrame } from './CornerFrame'
 
 export function LobbyUI() {
   const phase = useStore((s) => s.phase)
+  const setView = useStore((s) => s.setView)
   const btn = useRef<HTMLButtonElement>(null)
   useEffect(() => {
     btn.current?.focus({ preventScroll: true })
@@ -33,6 +34,13 @@ export function LobbyUI() {
         >
           <span className="h-1.5 w-1.5 rounded-full bg-accent" />
           Enter
+        </button>
+        <button
+          onClick={() => setView('list')}
+          disabled={leaving}
+          className="pointer-events-auto font-mono text-[11px] uppercase tracking-ui text-dim underline-offset-4 hover:text-fg hover:underline"
+        >
+          View as list →
         </button>
       </div>
     </div>

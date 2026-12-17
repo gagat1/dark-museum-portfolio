@@ -2,7 +2,7 @@ import { create } from 'zustand'
 import type { QualityTier } from '../config/quality'
 import type { GalleryLayout } from '../lib/layout'
 
-export type Phase = 'loading' | 'select' | 'lobby' | 'opening' | 'gallery'
+export type Phase = 'loading' | 'lobby' | 'opening' | 'gallery'
 export type ControlMode = 'easy' | 'normal'
 export type ViewMode = '3d' | 'list'
 

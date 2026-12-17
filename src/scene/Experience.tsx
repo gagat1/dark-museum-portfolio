@@ -12,6 +12,7 @@ import { setRailBounds } from '../lib/rail'
 import { CameraRig } from './CameraRig'
 import { Gallery } from './Gallery'
 import { Lobby } from './Lobby'
+import { EffectsBoundary, RenderGuard } from './RenderGuard'
 
 const Effects = lazy(() => import('./Effects'))
 
@@ -20,8 +21,6 @@ export function Experience({ mobile, paused }: { mobile: boolean; paused: boolea
   const phase = useStore((s) => s.phase)
   const quality = useStore((s) => s.quality)
   const q = QUALITY[quality]
-  // Behind the opaque loading / welcome screens: render once (compiles shaders) then idle.
-  const idle = phase === 'loading' || phase === 'select'
 
   useEffect(() => {
     if (layout) setRailBounds(layout.railMin, layout.railMax)
@@ -35,7 +34,7 @@ export function Experience({ mobile, paused }: { mobile: boolean; paused: boolea
   return (
     <Canvas
       flat
-      frameloop={paused ? 'never' : idle ? 'demand' : 'always'}
+      frameloop={paused ? 'never' : 'always'}
       dpr={dpr}
       gl={{ antialias: quality !== 'low', powerPreference: 'high-performance', alpha: false, stencil: false }}
       camera={{
@@ -67,15 +66,18 @@ export function Experience({ mobile, paused }: { mobile: boolean; paused: boolea
           if (i > 0) s.setQuality(TIER_ORDER[i - 1])
         }}
       />
+      <RenderGuard frameloop={paused ? 'never' : 'always'} />
       <CameraRig />
       {showLobby && <Lobby />}
       <group visible={showGallery}>
         <Gallery layout={layout} />
       </group>
       {q.postprocessing && (
-        <Suspense fallback={null}>
-          <Effects />
-        </Suspense>
+        <EffectsBoundary>
+          <Suspense fallback={null}>
+            <Effects />
+          </Suspense>
+        </EffectsBoundary>
       )}
     </Canvas>
   )
